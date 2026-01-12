@@ -713,4 +713,42 @@ public class JWTAuthPluginTest extends SolrTestCaseJ4 {
         "http://acmepaymentscorp/oauth/oauth20/token",
         EnvUtils.getProperty(LoadAdminUiServlet.SYSPROP_CSP_CONNECT_SRC_URLS));
   }
+
+  /**
+   * Test that claimsMatch works with boolean-valued claims. This test exposes a bug where
+   * claimsMatch only works with string-valued claims. When a claim is a boolean, Jose4j's
+   * getStringClaimValue() throws MalformedClaimException and Solr returns a 400 error.
+   */
+  @Test
+  public void testClaimMatchWithBooleanClaim() throws Exception {
+    // Create claims with a boolean claim
+    JwtClaims claims = generateClaims();
+    claims.setClaim("email_verified", true); // Boolean claim, common in OIDC tokens
+
+    // Sign the JWT
+    JsonWebSignature jws = new JsonWebSignature();
+    jws.setPayload(claims.toJson());
+    jws.setKey(rsaJsonWebKey.getPrivateKey());
+    jws.setKeyIdHeaderValue(rsaJsonWebKey.getKeyId());
+    jws.setAlgorithmHeaderValue(AlgorithmIdentifiers.RSA_USING_SHA256);
+    String jwtWithBooleanClaim = jws.getCompactSerialization();
+    String headerWithBooleanClaim = "Bearer " + jwtWithBooleanClaim;
+
+    // Configure claimsMatch to require the boolean claim to be "true"
+    Map<String, String> claimsMatch = new HashMap<>();
+    claimsMatch.put("email_verified", "true");
+    testConfig.put("claimsMatch", claimsMatch);
+    plugin.init(testConfig);
+
+    // This should authenticate successfully when email_verified=true matches the regex "true"
+    // However, due to the bug, this throws MalformedClaimException because getStringClaimValue()
+    // is called on a boolean claim, resulting in JWT_PARSE_ERROR instead of AUTHENTICATED
+    JWTAuthPlugin.JWTAuthenticationResponse resp = plugin.authenticate(headerWithBooleanClaim);
+    assertTrue(
+        "claimsMatch should work with boolean claims, but got: "
+            + resp.getAuthCode()
+            + " - "
+            + resp.getErrorMessage(),
+        resp.isAuthenticated());
+  }
 }
