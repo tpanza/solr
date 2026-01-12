@@ -2,6 +2,16 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Your Task
+
+There is a bug in the Solr JWT-Auth plugin. Source: `solr\modules\jwt-auth\src\java\org\apache\solr\security\jwt`. Tests: `solr\modules\jwt-auth\src\test\org\apache\solr\security\jwt`.
+
+To prove that there is a bug, you must first create a new unit test that fails and exposes the problem.
+
+The problem: claimsMatch only works with string-valued claims and it treats each configured value as a regex. In init(), Solr compiles every value in claimsMatch with Pattern.compile(...) (i.e., it expects a String/regex). GitHub When a request arrives, the plugin fetches the claim with getStringClaimValue(...) and applies the regex; if the claim isn’t a string (e.g., a JSON boolean), Jose4j throws MalformedClaimException and Solr returns 400 Invalid JWT. That exact logic is in the change that added claimsMatch (uses getStringClaimValue), so booleans blow up.
+
+Do not fix the source code. For now, simply produce the new unit test that exposes the problem.
+
 ## Build Commands
 
 Solr uses Gradle. All commands are run from the repository root.
